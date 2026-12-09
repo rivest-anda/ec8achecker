@@ -1,10 +1,11 @@
 # NaijaOCR - one entry point for the test suite.
 #
-# `make check` runs the eight test files that pin the record schema, the reader
+# `make check` runs the nine test files that pin the record schema, the reader
 # entry point, the header-only pixel budget, the HTTP route, the 422 error-key contract,
-# the three T377 hostile fixtures against that budget, the production WSGI entry point and
-# the provenance hash chain plus evidence bundle, under the standard library runner only
-# (no pytest dependency), and exits non-zero if any test fails.
+# the three T377 hostile fixtures against that budget, the production WSGI entry point,
+# the provenance hash chain plus evidence bundle, and the T542 metadata path guard,
+# under the standard library runner only (no pytest dependency), and exits non-zero
+# if any test fails.
 #
 # `make check-smoke` runs the section 9 smoke test added in T485, so the runbook's one
 # request is one word away from the test suite instead of a script an operator has to
@@ -22,7 +23,8 @@ TEST_FILES = \
 	tests/test_web_http.py \
 	tests/test_web_error_keys.py \
 	tests/test_wsgi_entry.py \
-	tests/test_provenance_tamper.py
+	tests/test_provenance_tamper.py \
+	tests/test_provenance_path_guard.py
 
 .PHONY: check
 check:

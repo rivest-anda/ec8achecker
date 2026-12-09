@@ -395,6 +395,25 @@ class ChainError(RuntimeError):
     """Raised when the log on disk cannot be parsed."""
 
 
+def resolve_metadata_file(log_path: str, metadata_file: str) -> str:
+    """Resolve a recorded metadata sidecar, or raise if it leaves the bundle root.
+
+    The name in the log is untrusted. It must be relative, must contain no
+    parent component, and its real path must stay inside the log directory.
+    ``realpath`` collapses symlinks so a link that points out of the bundle is
+    rejected as well.
+    """
+    root = os.path.realpath(os.path.dirname(os.path.abspath(log_path)))
+    if os.path.isabs(metadata_file):
+        raise ValueError(f"metadata path is absolute: {metadata_file}")
+    if ".." in metadata_file.replace("\\", "/").split("/"):
+        raise ValueError(f"metadata path contains traversal: {metadata_file}")
+    candidate = os.path.realpath(os.path.join(root, metadata_file))
+    if os.path.commonpath([root, candidate]) != root:
+        raise ValueError(f"metadata path escapes bundle root: {metadata_file} -> {candidate}")
+    return candidate
+
+
 class FirstSeenLog:
     """Append-only hash-chained log of first sight.
 
@@ -531,13 +550,17 @@ class FirstSeenLog:
             if self.entry_hash(rec.body()) != rec.entry_hash:
                 report["errors"].append(f"entry hash mismatch at index {rec.index}")
             if rec.metadata_file:
-                path = os.path.join(os.path.dirname(self.log_path), rec.metadata_file)
-                if not os.path.exists(path):
-                    report["errors"].append(f"metadata file missing for index {rec.index}: {rec.metadata_file}")
+                try:
+                    path = resolve_metadata_file(self.log_path, rec.metadata_file)
+                except ValueError as exc:
+                    report["errors"].append(f"{exc} at index {rec.index}")
                 else:
-                    with open(path, "rb") as fh:
-                        if sha256_bytes(fh.read()) != rec.metadata_sha256:
-                            report["errors"].append(f"metadata file hash mismatch for index {rec.index}")
+                    if not os.path.exists(path):
+                        report["errors"].append(f"metadata file missing for index {rec.index}: {rec.metadata_file}")
+                    else:
+                        with open(path, "rb") as fh:
+                            if sha256_bytes(fh.read()) != rec.metadata_sha256:
+                                report["errors"].append(f"metadata file hash mismatch for index {rec.index}")
             prev = rec.entry_hash
         report["entries"] = len(records)
         report["head"] = [records[-1].index, records[-1].entry_hash] if records else [-1, "0" * 64]

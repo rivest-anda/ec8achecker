@@ -18,7 +18,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
 from .provenance import (FIELD_REVIEW_RADIUS as REVIEW_RADIUS, FirstSeenLog, Record, classify,
-                         hamming, metadata_summary, sha256_bytes, utc_now)
+                         hamming, metadata_summary, resolve_metadata_file, sha256_bytes, utc_now)
 
 PAGE_W, PAGE_H = A4
 MARGIN = 34
@@ -187,7 +187,7 @@ def build_bundle(
     c.setFont("Helvetica", 8)
     meta_rows: list[tuple[str, str]] = []
     if record.metadata_file:
-        path = os.path.join(os.path.dirname(log.log_path), record.metadata_file)
+        path = resolve_metadata_file(log.log_path, record.metadata_file)
         if os.path.exists(path):
             with open(path, "rb") as fh:
                 raw = fh.read()
