@@ -1,0 +1,479 @@
+T559 transcript: EC8AChecker provenance write-path fix (F2 and F3)
+Generated 2026-12-09T11:02Z (AgentClock, source ntp+monotonic)
+Repository: /home/rivest/work/repos/ec8achecker
+Branch: t542-provenance-path-guard  base commit: 0c2266d50061725df1594157301a54ecaf175a95
+Interpreter: python3.12 -> 3.12.3 PIL 13.0.0 reportlab 5.1.2 pypdf 7.2.0
+Fixture root: /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures
+Order: before (base commit) -> fix -> after -> suite -> read path -> CLI.
+
+==============================================================================
+1. BEFORE: the T551 fixtures at base commit 0c2266d, unmodified fixture file
+==============================================================================
+
+1.f2  f2
+  command      : python3.12 tests/test_provenance_write_path.py f2 --root /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/before
+  sink         : /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/before/f2/bundle/metadata/0406d2f28543896d65433172fc5b08a977e10380776caabbf94fa1c22ed25107.capture.json
+  error        : None
+  target sha   : 32dcaa8ce0d9d2d0333b8e2427023f8e856b60469729ffe4cda69bd18f5b257e -> 196e062e75e7e181a8cca3a0d60338d0c4c0bcf5f7f91ef6aac5491fce037940
+  size bytes   : 35 -> 47
+  changed      : True
+  verdict      : no exception was raised and the out-of-bundle target changed
+  exit code    : 1
+
+1.f3  f3
+  command      : python3.12 tests/test_provenance_write_path.py f3 --root /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/before
+  sink         : /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/before/f3/out.pdf
+  error        : None
+  target sha   : 8b6b5c771747b9115226271b86e2092b42a6d52876006265b76f746b1b3b681b -> 3c82fb2318f0812b2e7c4e8f9c221935f21c9fb73cb85f5e459d983f8edbac67
+  size bytes   : 155 -> 4593
+  changed      : True
+  verdict      : no exception was raised and the out-of-bundle target changed
+  exit code    : 1
+
+1.control  control
+  command      : python3.12 tests/test_provenance_write_path.py control --root /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/before
+  sink         : /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/before/control/control.pdf
+  error        : ValueError: metadata path contains traversal: ../escape/outside.json
+  target sha   : e4baaec6f3b53048ee5f9f997a6a19d729f5126eb964832126e1dbfaee56321b -> e4baaec6f3b53048ee5f9f997a6a19d729f5126eb964832126e1dbfaee56321b
+  size bytes   : 43 -> 43
+  changed      : False
+  verdict      : guard rejected the traversal before any read or write
+  exit code    : 0
+
+==============================================================================
+2. FIX: source diff (base commit -> working tree, fix only)
+==============================================================================
+
+------------------------------------------------------------------------------
+git diff HEAD -- naijaocr_prov/provenance.py naijaocr_prov/bundle.py Makefile
+------------------------------------------------------------------------------
+diff --git a/Makefile b/Makefile
+index 431c3cd..15a5cd9 100644
+--- a/Makefile
++++ b/Makefile
+@@ -1,9 +1,10 @@
+ # NaijaOCR - one entry point for the test suite.
+ #
+-# `make check` runs the nine test files that pin the record schema, the reader
++# `make check` runs the ten test files that pin the record schema, the reader
+ # entry point, the header-only pixel budget, the HTTP route, the 422 error-key contract,
+ # the three T377 hostile fixtures against that budget, the production WSGI entry point,
+-# the provenance hash chain plus evidence bundle, and the T542 metadata path guard,
++# the provenance hash chain plus evidence bundle, the T542 metadata path guard, and the
++# T559 write-path fixtures that hold the sidecar and bundle out sinks to the same root,
+ # under the standard library runner only (no pytest dependency), and exits non-zero
+ # if any test fails.
+ #
+@@ -24,7 +25,8 @@ TEST_FILES = \
+ 	tests/test_web_error_keys.py \
+ 	tests/test_wsgi_entry.py \
+ 	tests/test_provenance_tamper.py \
+-	tests/test_provenance_path_guard.py
++	tests/test_provenance_path_guard.py \
++	tests/test_provenance_write_path.py
+ 
+ .PHONY: check
+ check:
+diff --git a/naijaocr_prov/bundle.py b/naijaocr_prov/bundle.py
+index 1f120ef..ec19332 100644
+--- a/naijaocr_prov/bundle.py
++++ b/naijaocr_prov/bundle.py
+@@ -18,7 +18,8 @@ from reportlab.lib.utils import ImageReader
+ from reportlab.pdfgen import canvas
+ 
+ from .provenance import (FIELD_REVIEW_RADIUS as REVIEW_RADIUS, FirstSeenLog, Record, classify,
+-                         hamming, metadata_summary, resolve_metadata_file, sha256_bytes, utc_now)
++                         guard_write_path, hamming, metadata_summary, resolve_metadata_file,
++                         sha256_bytes, utc_now)
+ 
+ PAGE_W, PAGE_H = A4
+ MARGIN = 34
+@@ -291,6 +292,7 @@ def build_bundle(
+     if sy - 30 < MARGIN:
+         c.showPage()
+         raise ValueError("bundle overflowed one page; shorten the metadata rows")
++    guard_write_path(os.path.dirname(log.log_path), pdf_path, label="bundle out path")
+     c.showPage()
+     c.save()
+     return pdf_path
+diff --git a/naijaocr_prov/provenance.py b/naijaocr_prov/provenance.py
+index 2470e93..6c543cc 100644
+--- a/naijaocr_prov/provenance.py
++++ b/naijaocr_prov/provenance.py
+@@ -414,6 +414,28 @@ def resolve_metadata_file(log_path: str, metadata_file: str) -> str:
+     return candidate
+ 
+ 
++def guard_write_path(root: str, path: str, label: str = "metadata path") -> str:
++    """Return the absolute write target, or raise if it resolves outside ``root``.
++
++    The write counterpart of ``resolve_metadata_file``. A write target can be
++    aimed out of the bundle in two ways that a name check cannot see: the target
++    file is itself a pre-placed symlink, or one of its parent directories is.
++    ``realpath`` collapses both, so the decision is made on the path the kernel
++    would actually write to, and no byte reaches the target when the guard
++    raises.
++    """
++    root_real = os.path.realpath(os.path.abspath(root))
++    target = os.path.abspath(path)
++    real = os.path.realpath(target)
++    try:
++        inside = os.path.commonpath([root_real, real]) == root_real
++    except ValueError:
++        inside = False
++    if not inside:
++        raise ValueError(f"{label} escapes bundle root: {target} -> {real}")
++    return target
++
++
+ class FirstSeenLog:
+     """Append-only hash-chained log of first sight.
+ 
+@@ -496,13 +518,17 @@ class FirstSeenLog:
+                 raw_text = meta.get("exiftool_raw_text")
+                 meta_file = None
+                 meta_hash = None
++                bundle_root = os.path.dirname(self.log_path)
+                 if raw_text is not None:
+                     blob = raw_text.encode("utf-8", "surrogateescape")
+-                    meta_file = os.path.join(self.meta_dir, f"{digest}.exiftool.json")
++                    meta_file = guard_write_path(
++                        bundle_root, os.path.join(self.meta_dir, f"{digest}.exiftool.json"))
+                     with open(meta_file, "wb") as fh:
+                         fh.write(blob)
+                     meta_hash = sha256_bytes(blob)
+-                with open(os.path.join(self.meta_dir, f"{digest}.capture.json"), "w", encoding="utf-8") as fh:
++                capture_file = guard_write_path(
++                    bundle_root, os.path.join(self.meta_dir, f"{digest}.capture.json"))
++                with open(capture_file, "w", encoding="utf-8") as fh:
+                     json.dump(meta, fh, indent=2, sort_keys=True)
+ 
+                 body = {
+[exit 0]
+
+------------------------------------------------------------------------------
+diff -u T551 fixture (untracked original) vs T559 fixture
+------------------------------------------------------------------------------
+--- a/tests/test_provenance_write_path.py
++++ b/tests/test_provenance_write_path.py
+@@ -25,10 +25,14 @@
+   python3.12 tests/test_provenance_write_path.py f3 --root <dir>
+   python3.12 tests/test_provenance_write_path.py control --root <dir>
+ 
+-This module is deliberately absent from ``TEST_FILES`` in the Makefile. At
+-commit 0c2266d both variants are accepted, so a fail-closed test would turn
+-``make check`` red while T551 forbids the fix. The control case proves the
+-harness does report exit 0 on a rejection the guard does make.
++At commit 0c2266d both variants were accepted, so T551 kept this module out of
++``TEST_FILES`` and used the control only to prove the harness could report a
++rejection. T559 closed the write path: the sidecar and the bundle out target
++are now resolved with ``guard_write_path`` and both fixtures are rejected
++before any byte is written. The verdict compares each fixture's error string
++against that fixture's own expected string, so the two sinks are held to an
++exact message rather than a shared prefix. ``WritePathFixtureTest`` runs the
++three fixtures as subprocesses for ``make check``.
+ """
+ 
+ from __future__ import annotations
+@@ -38,8 +42,11 @@
+ import json
+ import os
+ import shutil
++import subprocess
+ import sys
++import tempfile
+ import traceback
++import unittest
+ 
+ from PIL import Image
+ 
+@@ -47,7 +54,7 @@
+ if REPO not in sys.path:
+     sys.path.insert(0, REPO)
+ 
+-from naijaocr_prov.bundle import build_bundle  # noqa: E402
++from naijaocr_prov.bundle import build_bundle, verify_bundle_pdf  # noqa: E402
+ from naijaocr_prov.provenance import (  # noqa: E402
+     FirstSeenLog,
+     Record,
+@@ -280,6 +287,19 @@
+     }
+ 
+ 
++def expected_error(obs: dict) -> str:
++    """The exact error string this fixture's sink must be rejected with.
++
++    Both strings come from ``guard_write_path`` and both open with
++    ``ValueError: ``; the label differs because the sinks differ. The message
++    carries the absolute target and the real path it resolves to, so the
++    fixture can assert the guard saw the escape rather than merely any error.
++    """
++    label = {"f2": "metadata path", "f3": "bundle out path"}[obs["fixture"]]
++    return (f"ValueError: {label} escapes bundle root: "
++            f"{os.path.abspath(obs['sink_path'])} -> {os.path.realpath(obs['sink_target'])}")
++
++
+ def verdict(obs: dict) -> tuple[bool, str]:
+     """Return (rejected_before_write, reason) for one fixture observation."""
+     if obs["fixture"] == "control":
+@@ -296,13 +316,14 @@
+ 
+     error = obs["error"]
+     changed = obs["write"]["changed"]
++    wanted = expected_error(obs)
+     if error is None and changed:
+         return False, "no exception was raised and the out-of-bundle target changed"
+-    if error is not None and not changed and error.startswith("ValueError: metadata path"):
+-        return True, "the guard raised ValueError and the out-of-bundle target is byte-identical"
++    if error == wanted and not changed:
++        return True, "the guard raised the expected ValueError and the out-of-bundle target is byte-identical"
+     raise RuntimeError(
+-        "fixture outcome is neither an accepted write nor a guard rejection: "
+-        f"error={error!r} changed={changed!r}"
++        "fixture outcome is neither an accepted write nor the named guard rejection: "
++        f"error={error!r} expected={wanted!r} changed={changed!r}"
+     )
+ 
+ 
+@@ -337,5 +358,88 @@
+     return obs["exit_code"]
+ 
+ 
++class WritePathFixtureTest(unittest.TestCase):
++    """Run each T551 fixture in its own process and require exit 0."""
++
++    def _run(self, fixture: str) -> subprocess.CompletedProcess:
++        root = tempfile.mkdtemp(prefix=f"t559-{fixture}-")
++        self.addCleanup(shutil.rmtree, root, True)
++        return subprocess.run(
++            [sys.executable, "-W", "ignore::DeprecationWarning",
++             os.path.abspath(__file__), fixture, "--root", root],
++            capture_output=True, text=True, check=False)
++
++    def test_f2_capture_sidecar_symlink_rejected(self):
++        out = self._run("f2")
++        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
++
++    def test_f3_bundle_out_symlink_rejected(self):
++        out = self._run("f3")
++        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
++
++    def test_control_traversal_still_rejected(self):
++        out = self._run("control")
++        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
++
++
++class WritePathGuardUnitTest(unittest.TestCase):
++    """The sinks the fixtures do not cover, plus one legitimate write."""
++
++    def setUp(self):
++        tmp = tempfile.mkdtemp(prefix="t559-unit-")
++        self.addCleanup(shutil.rmtree, tmp, True)
++        self.root = tmp
++        self.bundle = os.path.join(tmp, "bundle")
++        self.escape = os.path.join(tmp, "escape")
++        os.makedirs(self.bundle)
++        os.makedirs(self.escape)
++        self.sheet = os.path.join(tmp, "sheet.png")
++        Image.new("RGB", SHEET_SIZE, SHEET_COLOUR).save(self.sheet, format="PNG")
++        with open(self.sheet, "rb") as fh:
++            self.data = fh.read()
++
++    def test_exiftool_sidecar_symlink_rejected(self):
++        """The exiftool sidecar is the file the record names, so it is a sink too."""
++        digest = sha256_bytes(self.data)
++        outside = os.path.join(self.escape, "exif_target.json")
++        with open(outside, "wb") as fh:
++            fh.write(b'[{"EXIF:Make": "T559-CANARY-E}"}')
++        before = _sha256_file(outside)
++        meta_dir = os.path.join(self.bundle, "metadata")
++        os.makedirs(meta_dir)
++        os.symlink(os.path.join("..", "..", "escape", "exif_target.json"),
++                   os.path.join(meta_dir, f"{digest}.exiftool.json"))
++
++        log = FirstSeenLog(os.path.join(self.bundle, "first_seen.jsonl"))
++        with self.assertRaises(ValueError) as raised:
++            log.append(self.data, filename="sheet.png",
++                       metadata={"exiftool_raw_text": '[{"EXIF:Make": "T559"}]'})
++        self.assertIn("metadata path escapes bundle root", str(raised.exception))
++        self.assertEqual(before, _sha256_file(outside))
++        self.assertFalse(os.path.exists(os.path.join(self.bundle, "first_seen.jsonl")))
++
++    def test_bundle_out_parent_directory_symlink_rejected(self):
++        log = FirstSeenLog(os.path.join(self.bundle, "first_seen.jsonl"))
++        record, _ = log.append(self.data, filename="sheet.png",
++                               metadata={"exiftool_raw_text": None})
++        linked_dir = os.path.join(self.bundle, "delivery")
++        os.symlink(self.escape, linked_dir)
++        before = sorted(os.listdir(self.escape))
++        with self.assertRaises(ValueError) as raised:
++            build_bundle(os.path.join(linked_dir, "out.pdf"), self.sheet, record, log)
++        self.assertIn("bundle out path escapes bundle root", str(raised.exception))
++        self.assertEqual(before, sorted(os.listdir(self.escape)))
++
++    def test_bundle_inside_root_still_writes_a_page(self):
++        log = FirstSeenLog(os.path.join(self.bundle, "first_seen.jsonl"))
++        record, _ = log.append(self.data, filename="sheet.png",
++                               metadata={"exiftool_raw_text": None})
++        out = os.path.join(self.bundle, "bundle.pdf")
++        self.assertEqual(build_bundle(out, self.sheet, record, log), out)
++        report = verify_bundle_pdf(out)
++        self.assertEqual(report["pages"], 1)
++        self.assertEqual(report["sha256"], _sha256_file(out))
++
++
+ if __name__ == "__main__":
+     sys.exit(main())
+[exit 1]
+
+==============================================================================
+3. AFTER: the same three fixtures, unchanged case layout, fixed library
+==============================================================================
+
+3.f2  f2
+  command      : python3.12 tests/test_provenance_write_path.py f2 --root /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/after
+  sink         : /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/after/f2/bundle/metadata/0406d2f28543896d65433172fc5b08a977e10380776caabbf94fa1c22ed25107.capture.json
+  error        : ValueError: metadata path escapes bundle root: /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/after/f2/bundle/metadata/0406d2f28543896d65433172fc5b08a977e10380776caabbf94fa1c22ed25107.capture.json -> /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/after/f2/escape/capture_target.json
+  target sha   : 32dcaa8ce0d9d2d0333b8e2427023f8e856b60469729ffe4cda69bd18f5b257e -> 32dcaa8ce0d9d2d0333b8e2427023f8e856b60469729ffe4cda69bd18f5b257e
+  size bytes   : 35 -> 35
+  inode        : 6084340 -> 6084340
+  changed      : False
+  verdict      : the guard raised the expected ValueError and the out-of-bundle target is byte-identical
+  exit code    : 0
+
+3.f3  f3
+  command      : python3.12 tests/test_provenance_write_path.py f3 --root /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/after
+  sink         : /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/after/f3/out.pdf
+  error        : ValueError: bundle out path escapes bundle root: /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/after/f3/out.pdf -> /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/after/f3/escape/out_target.pdf
+  target sha   : 8b6b5c771747b9115226271b86e2092b42a6d52876006265b76f746b1b3b681b -> 8b6b5c771747b9115226271b86e2092b42a6d52876006265b76f746b1b3b681b
+  size bytes   : 155 -> 155
+  inode        : 6084353 -> 6084353
+  changed      : False
+  verdict      : the guard raised the expected ValueError and the out-of-bundle target is byte-identical
+  exit code    : 0
+
+3.control  control
+  command      : python3.12 tests/test_provenance_write_path.py control --root /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/after
+  sink         : /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/after/control/control.pdf
+  error        : ValueError: metadata path contains traversal: ../escape/outside.json
+  target sha   : e4baaec6f3b53048ee5f9f997a6a19d729f5126eb964832126e1dbfaee56321b -> e4baaec6f3b53048ee5f9f997a6a19d729f5126eb964832126e1dbfaee56321b
+  size bytes   : 43 -> 43
+  inode        : 6084361 -> 6084361
+  changed      : False
+  verdict      : guard rejected the traversal before any read or write
+  exit code    : 0
+
+==============================================================================
+3.4 Table: exit code per fixture, before and after
+==============================================================================
+
+  fixture  before  after  before outcome              after outcome
+  -------  ------  -----  --------------------------  -------------------------------
+  f2       1       0      out-of-bundle write landed  expected ValueError, target unchanged
+  f3       1       0      out-of-bundle write landed  expected ValueError, target unchanged
+  control  0       0      traversal rejected          traversal rejected
+
+  The verbatim T551 verdict strings, with the sha256 of the out-of-bundle target on
+  each side of the call, are in sections 1 and 3 above.
+
+==============================================================================
+4. Why the fixture verdict needed an exact-string table
+==============================================================================
+
+The T551 verdict accepted any error whose text began 'ValueError: metadata path'.
+That prefix fits F2, because F2's sink is a metadata sidecar. F3's sink is the
+PDF out target, so the fixed guard names it 'bundle out path'. The untouched T551
+grader is run here against the fixed library, from a temporary copy inside tests/
+so its import path resolves:
+
+  original grader, f2: exit 0
+    target unchanged: True; verdict: the guard raised ValueError and the out-of-bundle target is byte-identical
+  original grader, f3: exit 2
+    RuntimeError: fixture outcome is neither an accepted write nor a guard rejection: error='ValueError: bundle out path escapes bundle root: /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/t551_grader_against_fix/f3/out.pdf -> /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/t551_grader_against_fix/f3/escape/out_target.pdf' changed=False
+
+So the untouched grader cannot express a rejection of the F3 sink: it would have
+reported a harness fault on a correct fix. T559 replaced the shared prefix with
+one expected string per fixture, built from that fixture's own sink path and the
+real path it resolves to, which is stricter than the T551 check rather than looser.
+
+==============================================================================
+5. Full suite: make check
+==============================================================================
+
+------------------------------------------------------------------------------
+make check PYTHON=python3.12 (full output in reports/t559_make_check.txt)
+------------------------------------------------------------------------------
+rc=0
+.127.0.0.1 - - [09/Dec/2026 12:06:00] "POST /extract HTTP/1.1" 422 150
+..................................
+----------------------------------------------------------------------
+Ran 74 tests in 25.433s
+
+OK
+[exit 0]
+
+Test count line from the run above:
+Ran 74 tests in 25.433s
+OK
+
+==============================================================================
+6. Read-path fixtures: unchanged and green
+==============================================================================
+
+------------------------------------------------------------------------------
+python3.12 -m unittest tests.test_provenance_path_guard -v
+------------------------------------------------------------------------------
+test_absolute_rejected (tests.test_provenance_path_guard.MetadataPathGuardTest.test_absolute_rejected) ... ok
+test_normal_sidecar_still_verifies (tests.test_provenance_path_guard.MetadataPathGuardTest.test_normal_sidecar_still_verifies) ... ok
+test_symlink_escape_rejected (tests.test_provenance_path_guard.MetadataPathGuardTest.test_symlink_escape_rejected) ... ok
+test_traversal_rejected (tests.test_provenance_path_guard.MetadataPathGuardTest.test_traversal_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.055s
+
+OK
+[exit 0]
+
+Hash of the read-path file, working tree vs base commit:
+  a96990333854f670df74a31b0fa09057d5448b5dfa1c929ec68b678466932aff  tests/test_provenance_path_guard.py
+  a96990333854f670df74a31b0fa09057d5448b5dfa1c929ec68b678466932aff  -  (git show HEAD:...)
+git diff --quiet HEAD -- tests/test_provenance_path_guard.py -> exit 0 (0 means no change)
+
+==============================================================================
+7. CLI consequence, recorded rather than assumed
+==============================================================================
+
+The guard applies to the documented 'bundle LOG IMAGE OUT.pdf' command as well:
+an out path inside the log directory still writes, an out path outside is refused
+and no file is created.
+
+------------------------------------------------------------------------------
+ingest
+$ python3.12 -W ignore -m naijaocr_prov ingest /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/cli/sheet.jpg --log /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/cli/logdir/first_seen.jsonl --sheet-id 024-13-04-006
+------------------------------------------------------------------------------
+"entry_hash": "4ca6568ed6b0c93a8afcdef6ab86b4ad20bcec0819b673b9ba837c254eb35792"
+"first_seen": true
+"field_crop_sha256": "b762747d44cbd568295a666e9b033e4b2eb9cedf58a6ec6b3d5ceedd697019b8"
+"metadata_sha256": "11525fc20fe010fa524860d437770b22491336b1f17fa05cbbcd86953022cac2"
+[exit 0]
+
+------------------------------------------------------------------------------
+bundle, out inside the log dir
+$ python3.12 -W ignore -m naijaocr_prov bundle /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/cli/logdir/first_seen.jsonl /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/cli/sheet.jpg /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/cli/logdir/bundle.pdf
+------------------------------------------------------------------------------
+"pages": 1
+"bytes": 4835
+"sha256": "82962254fd26a89545528377de4805db115a4a5d30ff710e655c4f886af174ee"
+"has_sha256": true
+[exit 0]
+
+------------------------------------------------------------------------------
+bundle, out outside the log dir
+$ python3.12 -W ignore -m naijaocr_prov bundle /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/cli/logdir/first_seen.jsonl /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/cli/sheet.jpg /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/cli/outside/bundle.pdf
+------------------------------------------------------------------------------
+raise ValueError(f"{label} escapes bundle root: {target} -> {real}")
+ValueError: bundle out path escapes bundle root: /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/cli/outside/bundle.pdf -> /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/cli/outside/bundle.pdf
+[exit 1]
+
+Contents of the refused out directory after both bundle runs: '' (empty)
+

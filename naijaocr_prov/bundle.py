@@ -18,7 +18,8 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
 from .provenance import (FIELD_REVIEW_RADIUS as REVIEW_RADIUS, FirstSeenLog, Record, classify,
-                         hamming, metadata_summary, resolve_metadata_file, sha256_bytes, utc_now)
+                         guard_write_path, hamming, metadata_summary, resolve_metadata_file,
+                         sha256_bytes, utc_now)
 
 PAGE_W, PAGE_H = A4
 MARGIN = 34
@@ -291,6 +292,7 @@ def build_bundle(
     if sy - 30 < MARGIN:
         c.showPage()
         raise ValueError("bundle overflowed one page; shorten the metadata rows")
+    guard_write_path(os.path.dirname(log.log_path), pdf_path, label="bundle out path")
     c.showPage()
     c.save()
     return pdf_path

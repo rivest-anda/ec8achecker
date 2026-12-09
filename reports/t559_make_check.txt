@@ -1,0 +1,33 @@
+python3.12 -m unittest tests/test_record_schema.py tests/test_reader_extract.py tests/test_image_budget.py tests/test_hostile_fixtures.py tests/test_web_http.py tests/test_web_error_keys.py tests/test_wsgi_entry.py tests/test_provenance_tamper.py tests/test_provenance_path_guard.py tests/test_provenance_write_path.py
+............127.0.0.1 - - [09/Dec/2026 12:05:55] "POST /extract HTTP/1.1" 413 212
+.127.0.0.1 - - [09/Dec/2026 12:05:55] "POST /extract HTTP/1.1" 413 212
+127.0.0.1 - - [09/Dec/2026 12:05:55] "POST /extract HTTP/1.1" 413 303
+127.0.0.1 - - [09/Dec/2026 12:05:55] "POST /extract HTTP/1.1" 200 1122
+.127.0.0.1 - - [09/Dec/2026 12:05:55] "POST /extract HTTP/1.1" 400 89
+.127.0.0.1 - - [09/Dec/2026 12:05:55] "POST /extract HTTP/1.1" 400 89
+127.0.0.1 - - [09/Dec/2026 12:05:55] "POST /extract HTTP/1.1" 400 89
+127.0.0.1 - - [09/Dec/2026 12:05:55] "POST /extract HTTP/1.1" 400 89
+127.0.0.1 - - [09/Dec/2026 12:05:56] "POST /extract HTTP/1.1" 400 89
+127.0.0.1 - - [09/Dec/2026 12:05:56] "POST /extract HTTP/1.1" 400 89
+....127.0.0.1 - - [09/Dec/2026 12:05:57] "POST /extract HTTP/1.1" 413 82
+.127.0.0.1 - - [09/Dec/2026 12:05:57] "POST /extract HTTP/1.1" 422 116
+.127.0.0.1 - - [09/Dec/2026 12:05:57] "POST /extract HTTP/1.1" 422 164
+.127.0.0.1 - - [09/Dec/2026 12:05:57] "POST /extract HTTP/1.1" 200 1122
+.127.0.0.1 - - [09/Dec/2026 12:05:58] "POST /extract HTTP/1.1" 200 1122
+.127.0.0.1 - - [09/Dec/2026 12:05:58] "POST /extract HTTP/1.1" 200 1122
+.127.0.0.1 - - [09/Dec/2026 12:05:58] "POST /extract HTTP/1.1" 413 81
+.127.0.0.1 - - [09/Dec/2026 12:05:58] "GET /health HTTP/1.1" 200 132
+.127.0.0.1 - - [09/Dec/2026 12:05:58] "GET /health HTTP/1.1" 503 104
+.127.0.0.1 - - [09/Dec/2026 12:05:58] "GET /health HTTP/1.1" 200 132
+.127.0.0.1 - - [09/Dec/2026 12:05:58] "POST /health HTTP/1.1" 405 70
+127.0.0.1 - - [09/Dec/2026 12:05:58] "GET /healthz HTTP/1.1" 404 50
+.127.0.0.1 - - [09/Dec/2026 12:05:59] "POST /extract HTTP/1.1" 413 84
+.......127.0.0.1 - - [09/Dec/2026 12:05:59] "POST /extract HTTP/1.1" 422 164
+.127.0.0.1 - - [09/Dec/2026 12:06:00] "POST /extract HTTP/1.1" 422 116
+.127.0.0.1 - - [09/Dec/2026 12:06:00] "POST /extract HTTP/1.1" 422 145
+.127.0.0.1 - - [09/Dec/2026 12:06:00] "POST /extract HTTP/1.1" 422 150
+..................................
+----------------------------------------------------------------------
+Ran 74 tests in 25.433s
+
+OK

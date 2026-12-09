@@ -414,6 +414,28 @@ def resolve_metadata_file(log_path: str, metadata_file: str) -> str:
     return candidate
 
 
+def guard_write_path(root: str, path: str, label: str = "metadata path") -> str:
+    """Return the absolute write target, or raise if it resolves outside ``root``.
+
+    The write counterpart of ``resolve_metadata_file``. A write target can be
+    aimed out of the bundle in two ways that a name check cannot see: the target
+    file is itself a pre-placed symlink, or one of its parent directories is.
+    ``realpath`` collapses both, so the decision is made on the path the kernel
+    would actually write to, and no byte reaches the target when the guard
+    raises.
+    """
+    root_real = os.path.realpath(os.path.abspath(root))
+    target = os.path.abspath(path)
+    real = os.path.realpath(target)
+    try:
+        inside = os.path.commonpath([root_real, real]) == root_real
+    except ValueError:
+        inside = False
+    if not inside:
+        raise ValueError(f"{label} escapes bundle root: {target} -> {real}")
+    return target
+
+
 class FirstSeenLog:
     """Append-only hash-chained log of first sight.
 
@@ -496,13 +518,17 @@ class FirstSeenLog:
                 raw_text = meta.get("exiftool_raw_text")
                 meta_file = None
                 meta_hash = None
+                bundle_root = os.path.dirname(self.log_path)
                 if raw_text is not None:
                     blob = raw_text.encode("utf-8", "surrogateescape")
-                    meta_file = os.path.join(self.meta_dir, f"{digest}.exiftool.json")
+                    meta_file = guard_write_path(
+                        bundle_root, os.path.join(self.meta_dir, f"{digest}.exiftool.json"))
                     with open(meta_file, "wb") as fh:
                         fh.write(blob)
                     meta_hash = sha256_bytes(blob)
-                with open(os.path.join(self.meta_dir, f"{digest}.capture.json"), "w", encoding="utf-8") as fh:
+                capture_file = guard_write_path(
+                    bundle_root, os.path.join(self.meta_dir, f"{digest}.capture.json"))
+                with open(capture_file, "w", encoding="utf-8") as fh:
                     json.dump(meta, fh, indent=2, sort_keys=True)
 
                 body = {
