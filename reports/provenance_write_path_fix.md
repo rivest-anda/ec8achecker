@@ -4,7 +4,10 @@ Date:   9 December 2026, 12:02 WAT (AgentClock, source ntp+monotonic, offset 0.0
 Repo:   /home/rivest/work/repos/ec8achecker
 Branch: t542-provenance-path-guard, base commit 0c2266d ("provenance: reject metadata
         paths outside the bundle root (T542)")
-Scope:  local commit only. Nothing pushed, nothing forced, no remote configured.
+Scope:  local commit only (257d400). Nothing pushed and nothing forced. Two remotes are
+        configured, origin at git@github.com:rivest-anda/ec8achecker.git and upstream at
+        git@github.com:andalabx/ec8achecker.git, and `git branch -r --contains HEAD` returns
+        empty, so the commit sits on no remote-tracking ref.
 Ticket: T559, closing the write-path gap that T551 proved at 0c2266d (findings 4 and 5).
 
 Result
@@ -62,10 +65,14 @@ The control keeps the string the read guard already produced for a traversal nam
 `ValueError: metadata path contains traversal: ../escape/outside.json`.
 
 Full transcript with every command and its raw output: `reports/t559_write_path_transcript.txt`
-(479 lines, sha256 038c1a74bfc84aa26779148c9a4a7374043579ec238468ea579a8079293b37f8).
-The full suite output is `reports/t559_make_check.txt`. The fixture trees are kept under
+(518 lines, sha256 6164edadebefa7013475074aeb7c9c59ad42cb171ff521f469edb66ff861471f).
+Section 8 of that transcript re-runs the three fixtures from the committed tree at 257d400,
+records the empty read-path diff against 0c2266d, the 74-test OK run and the empty
+`git branch -r --contains HEAD`.
+The full suite output of the pre-commit run is `reports/t559_make_check.txt`. The fixture
+trees are kept under
 `/home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/` as `before/`, `after/`,
-`t551_grader_against_fix/` and `cli/`, so the cited paths survive this session.
+`t551_grader_against_fix/`, `post_commit/` and `cli/`, so the cited paths survive this session.
 
 What was wrong
 --------------
@@ -135,6 +142,9 @@ file is in section 2 of the transcript.
 
 Tests
 -----
+The suite runs are on the tree that became 257d400, before the commit, and section 8 of the
+transcript repeats them on the committed tree with the same result.
+
     $ make check PYTHON=python3.12
     Ran 74 tests in 25.433s
     OK
@@ -219,9 +229,12 @@ Files changed
 
 Governance
 ----------
-The work is a local commit on t542-provenance-path-guard, the branch the ticket names. Nothing
-was pushed and no history was rewritten. No egress left the host apart from AgentClock's NTP
-sync. The fixture trees live outside the repository under
+The work is a local commit on t542-provenance-path-guard, the branch the ticket names. The
+commit is 257d400, and this report was corrected in a second local commit after the
+transcript gained its post-commit section. I checked the push state rather than assumed it:
+the repository has origin and upstream remotes, and `git branch -r --contains HEAD` returns
+empty, so the commit is on no remote-tracking ref. No egress left the host apart from
+AgentClock's NTP sync. The fixture trees live outside the repository under
 `/home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/` so the before and
 after states stay readable after the commit. Every number in this report came from a command
 whose output is in `reports/t559_write_path_transcript.txt`; where a number is a single

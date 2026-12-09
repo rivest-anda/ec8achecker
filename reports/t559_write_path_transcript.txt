@@ -477,3 +477,42 @@ ValueError: bundle out path escapes bundle root: /home/rivest/work/security/oss-
 
 Contents of the refused out directory after both bundle runs: '' (empty)
 
+
+==============================================================================
+8. POST-COMMIT: the committed tree at 257d400
+==============================================================================
+
+HEAD: 257d400f94784fc934e116390655b488a038d625
+
+257d400 provenance: reject a sidecar or bundle out target outside the bundle root (T559)
+ Makefile                               |   8 +-
+ naijaocr_prov/bundle.py                |   4 +-
+ naijaocr_prov/provenance.py            |  30 ++-
+ reports/provenance_write_path_fix.md   | 228 ++++++++++++++++
+ reports/t559_make_check.txt            |  33 +++
+ reports/t559_write_path_transcript.txt | 479 +++++++++++++++++++++++++++++++++
+ tests/test_provenance_write_path.py    | 445 ++++++++++++++++++++++++++++++
+ 7 files changed, 1221 insertions(+), 6 deletions(-)
+
+  f2      exit 0  changed False  error ValueError: metadata path escapes bundle root: /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/post_commit/f2/bundle/metadata/0406d2f28543896d65433172fc5b08a977e10380776caabbf94fa1c22ed25107.capture.json -> /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/post_commit/f2/escape/capture_target.json
+  f3      exit 0  changed False  error ValueError: bundle out path escapes bundle root: /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/post_commit/f3/out.pdf -> /home/rivest/work/security/oss-research/pass2/analysis/t559_fixtures/post_commit/f3/escape/out_target.pdf
+  control exit 0  changed False  error ValueError: metadata path contains traversal: ../escape/outside.json
+
+Read-path fixture vs base commit 0c2266d (empty diff means unchanged):
+rc=0
+
+make check on the committed tree:
+----------------------------------------------------------------------
+Ran 74 tests in 27.396s
+
+OK
+
+Remote-tracking refs that contain HEAD (empty means nothing was pushed):
+rc=0
+
+Remotes configured for this repository:
+origin	git@github.com:rivest-anda/ec8achecker.git (fetch)
+origin	git@github.com:rivest-anda/ec8achecker.git (push)
+upstream	git@github.com:andalabx/ec8achecker.git (fetch)
+upstream	git@github.com:andalabx/ec8achecker.git (push)
+
